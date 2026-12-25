@@ -23,6 +23,12 @@ TRUCK REPORT
 - Ek din ki loading, apni dates ya sab. PDF, Excel, Print. Driver ko dena ho to freight chhupa sakte hain.
 - SK02D/0566, SK02D0566, sk 02 d 0566 - teeno ek hi truck maane jaate hain.
 
+KHARCHA / PAYMENT AUR PROFIT
+- "Kharcha / Payment" page: diesel (litre x rate), driver / staff salary, toll, khuraki, repair waghera. Truck aur trip chun sakte hain.
+- Payment: Bill chunein ya LR chunein, baaki rakam apne aap dikhti hai. LR mein likha Advance dobara na bharein, wo pehle se gina jaata hai.
+- Truck Report: kab, kahan se kahan gaya, payment, kharcha, profit. "Profit Report": saare truck, salary, cash book, Excel.
+- Profit = Bhada (GST ke bina) - Kharcha. Trip ka kharcha trip ki date mein gina jaata hai.
+
 BILL (Tax Invoice)
 - Kai LR ka ek bill: pehli LR chunein, phir baaki LR jodein. Ek jaisa maal + rate ek hi line banta hai (CEMENT 960 BAG @80).
 - Truck number, dates aur Remarks apne aap bharte hain.
