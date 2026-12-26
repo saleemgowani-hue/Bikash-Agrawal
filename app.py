@@ -913,7 +913,7 @@ def make_pdf(d):
         L(34, 872, 1170, 872)
         T(260, 910, "Remarks", 10.5, al="c")
         L(34, 936, 1566, 936); L(1170, 884, 1566, 884)
-        T(1270, 920, "Total", 14, al="c")
+        T(1270, 922, "TOTAL", 20, "Helvetica-Bold", al="c")   # bada aur bold
         # rate column
         def money(y, v, sz=11.5):
             n = num(v)
@@ -935,7 +935,7 @@ def make_pdf(d):
         for y, k in ((702, "hamali"), (736, "risk"), (770, "stat"), (804, "dd"), (838, "coll")):
             money(y, d.get(k), 10.5)
         total, adv = lr_total(d), num(d.get("advance"))
-        money(919, total, 12)
+        money(922, total, 17)
         # maal
         items = d.get("items")
         if items is None:
@@ -1734,8 +1734,8 @@ def make_bill_pdf(d, b):
             T(84, y + 10, f"Tax payable under Reverse Charge ({'IGST' if igst else 'CGST+SGST'} {rate:g}%): Rs {inr(tax)}", 7.6, I, maxw=345)
         # ---- total ----
         L(X0, END, X1, END); L(X0, TB, X1, TB)
-        T(417, 1273, "Total", 8.6, R, "r")
-        gs, gz = inr(grand), 9.4
+        T(417, 1273.5, "TOTAL", 11.5, B, "r")   # bada aur bold
+        gs, gz = inr(grand), 12
         while stringWidth(gs, B, gz) + gz > 112 * Q and gz > 5:
             gz -= 0.2
         T(942, 1273, gs, gz, B, "r")
