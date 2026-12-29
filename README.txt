@@ -26,7 +26,11 @@ TRUCK REPORT
 KHARCHA / PAYMENT AUR PROFIT
 - "Kharcha / Payment" page: diesel (litre x rate), driver / staff salary, toll, khuraki, repair waghera. Truck aur trip chun sakte hain.
 - Payment: Bill chunein ya LR chunein, baaki rakam apne aap dikhti hai. LR mein likha Advance dobara na bharein, wo pehle se gina jaata hai.
-- Truck Report: kab, kahan se kahan gaya, payment, kharcha, profit. "Profit Report": saare truck, salary, cash book, Excel.
+- Truck Report: kab, kahan se kahan gaya, payment, kharcha, profit. "Dashboard / Hisab" page mein saari reports:
+  Dashboard, Monthly Profit & Loss, Trip-wise, Party Payment, Driver Advance, EMI / Loan, Kharcha, Cash Book (PDF + Excel).
+- Driver Advance: "Kharcha / Payment" page par likhein. Advance khud kharcha nahi hai. Driver hisab de to kharche mein "Kaise" = "Driver ke advance se" chunein.
+- EMI: "Dashboard / Hisab > EMI / Loan" mein gaadi ka loan ek baar jodein, phir har mahine wahin "EMI bhari" likhein. Kharcha page par dobara na likhein.
+- Backup page ki Excel mein LR, Bill aur poora hisab aata hai. Wapas laane ke liye .json file rakhein.
 - Profit = Bhada (GST ke bina) - Kharcha. Trip ka kharcha trip ki date mein gina jaata hai.
 
 TRIP REGISTER (haath wale register jaisi report)
