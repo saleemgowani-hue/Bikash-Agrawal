@@ -30,6 +30,10 @@ KHARCHA / PAYMENT AUR PROFIT
   Dashboard, Monthly Profit & Loss, Trip-wise, Party Payment, Driver Advance, EMI / Loan, Kharcha, Cash Book (PDF + Excel).
 - Driver Advance: "Kharcha / Payment" page par likhein. Advance khud kharcha nahi hai. Driver hisab de to kharche mein "Kaise" = "Driver ke advance se" chunein.
 - EMI: "Dashboard / Hisab > EMI / Loan" mein gaadi ka loan ek baar jodein, phir har mahine wahin "EMI bhari" likhein. Kharcha page par dobara na likhein.
+- "Meri Gaadiyan": apni saari gaadiyan aur driver ek baar jodein, sab Dashboard par dikhengi.
+- 'Paid' LR ki rakam apne aap mili hui gini jaati hai.
+- LR sirf LR number + truck number se bhi save hoti hai.
+- LR / Bill delete: Saved LR ya Saved Bills mein line par click karein. LR bill ya hisab mein ho to pehle wo hatana padta hai.
 - Backup page ki Excel mein LR, Bill aur poora hisab aata hai. Wapas laane ke liye .json file rakhein.
 - Profit = Bhada (GST ke bina) - Kharcha. Trip ka kharcha trip ki date mein gina jaata hai.
 
