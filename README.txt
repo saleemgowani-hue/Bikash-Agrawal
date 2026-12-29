@@ -29,6 +29,12 @@ KHARCHA / PAYMENT AUR PROFIT
 - Truck Report: kab, kahan se kahan gaya, payment, kharcha, profit. "Profit Report": saare truck, salary, cash book, Excel.
 - Profit = Bhada (GST ke bina) - Kharcha. Trip ka kharcha trip ki date mein gina jaata hai.
 
+TRIP REGISTER (haath wale register jaisi report)
+- "Trip Register" page: Date, Advance, From, To, Diesel, Expenses, Detention, Motor Parts, Total Fare. PDF, Excel, Print.
+- LR se bani trip apne aap aati hai. Jiski LR nahi hai, wo trip isi page par likhein. Badalne / hatane ke liye list mein click karein.
+- Diesel / kharcha ek hi jagah likhein: ya to Trip Register mein, ya "Kharcha / Payment" mein. Dono jagah likha to do baar ginega.
+- Upar ka naam (JAI BABA KI) Company Details se badalta hai.
+
 BILL (Tax Invoice)
 - Kai LR ka ek bill: pehli LR chunein, phir baaki LR jodein. Ek jaisa maal + rate ek hi line banta hai (CEMENT 960 BAG @80).
 - Truck number, dates aur Remarks apne aap bharte hain.
