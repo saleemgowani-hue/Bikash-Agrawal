@@ -50,7 +50,8 @@ BILL (Tax Invoice)
 - Bill number har 1 April se 001 se shuru hota hai (001/27-28).
 
 BAAKI
-- Saved LR, Saved Bills, Parties, LR Register (Excel), Reports (din / mahina), Password.
+- Saved LR, Saved Bills, Parties, LR Register, Password.
+- Reports (sab PDF + Excel): LR, Invoice, Truck-wise, Consignor / Consignee Ledger, Party-wise baaki, Profit & Loss, Kharcha, Payment.
 - Data lr.db file mein rehta hai. Is file ki copy hi backup hai.
 - Internet sirf voice/AI ke liye chahiye. Form, save, PDF aur report bina internet ke chalte hain.
 - Online chalane ke liye SUPABASE_SETUP.txt padhein (iske bina online par data mit jaata hai).
