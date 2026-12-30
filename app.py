@@ -4734,6 +4734,8 @@ if st.session_state.get("_open_bill_next"):
 page = st.radio("Menu", MENU, horizontal=True, key="page", label_visibility="collapsed")
 if page not in ("Naya LR", "🧾 Bill", "Company Details", "💾 Backup", "🔐 Password"):   # list wale page chaude, taaki Edit / Delete dikhe
     st.markdown("<style>[data-testid='stMainBlockContainer'], .block-container {max-width: 1500px !important;}</style>", unsafe_allow_html=True)
+if page != "📒 LR Register":
+    st.session_state["rg_edit"] = None      # adhura badlav agli nayi entry par na lage
 _del_msg()   # kisi bhi page par delete ka jawab
 
 if page == "💾 Backup":
