@@ -2457,7 +2457,7 @@ def register_page():
 
 def _bill_table(df):
     """Saved Bills list: line par click karke bill chunein."""
-    st.caption("👇 List mein kisi bhi bill ki line par click karein, neeche uske Edit / PDF / Print button aa jayenge.")
+    st.caption("👇 List mein kisi bhi bill ki line par click karein, neeche uske Edit / PDF / Print / Delete button aa jayenge.")
     try:
         ev = st.dataframe(df, hide_index=True, use_container_width=True, on_select="rerun",
                           selection_mode="single-row", key=f"sb_table_{st.session_state.get('_tbl_gen', 0)}")
@@ -2538,6 +2538,7 @@ def lr_delete(no):
 
 def _delete_cb(kind, no):
     ss = st.session_state
+    ss["del_ask"] = None
     try:
         if kind == "bill":
             inv = bill_delete(no)
@@ -2557,12 +2558,19 @@ def _del_msg():
     if "delmsg" in st.session_state:
         k_, t_ = st.session_state.pop("delmsg"); getattr(st, k_)(t_)
 
+def _ask_del(tag):
+    st.session_state["del_ask"] = tag
+
 def delete_ui(kind, no, label, note):
-    """Pehle tick, phir Delete - galti se na hate."""
-    with st.expander(f"🗑️ {label} delete karein"):
-        st.caption(note)
-        sure = st.checkbox(f"Haan, {label} hamesha ke liye delete karna hai", key=f"sure_{kind}_{no}_{st.session_state.get('_tbl_gen', 0)}")
-        st.button(f"🗑️ {label} Delete", key=f"del_{kind}_{no}", disabled=not sure, use_container_width=True, on_click=_delete_cb, args=(kind, no))
+    """Saamne Delete button; dabane par ek baar pakka poochta hai - galti se na hate."""
+    tag = f"{kind}|{no}"
+    if st.session_state.get("del_ask") != tag:
+        st.button(f"🗑️ {label} Delete karein", key=f"ask_{kind}_{no}", use_container_width=True, on_click=_ask_del, args=(tag,))
+        return
+    st.warning(f"**{label} hamesha ke liye delete karein?** {note}")
+    y, n = st.columns(2)
+    y.button("🗑️ Haan, delete karein", key=f"del_{kind}_{no}", type="primary", use_container_width=True, on_click=_delete_cb, args=(kind, no))
+    n.button("✖️ Nahi, rehne dein", key=f"nodel_{kind}_{no}", use_container_width=True, on_click=_ask_del, args=(None,))
 
 def saved_bills_page():
     ss = st.session_state
@@ -2612,10 +2620,13 @@ def saved_bills_page():
     try:
         pdf = make_bill_pdf(r, b)
     except Exception as e:
-        st.error(f"Bill PDF nahi bani: {e}"); return
+        st.error(f"Bill PDF nahi bani: {e}")
+        delete_ui("bill", r["lr_no"], f"Bill {b.get('inv_no', '')}", f"Sirf bill hatega. LR {', '.join(b.get('lrs') or [r['lr_no']])} saved rahenge.")
+        return
     c1, c2 = st.columns(2)
     c1.button("✏️ Bill kholein / badlein", type="primary", use_container_width=True, on_click=open_bill_cb, args=(r["lr_no"],))
     c2.download_button("📄 Bill PDF download", pdf, file_name=bill_pdf_name(r, b), mime="application/pdf", use_container_width=True)
+    delete_ui("bill", r["lr_no"], f"Bill {b.get('inv_no', '')}", f"Sirf bill hatega. LR {', '.join(b.get('lrs') or [r['lr_no']])} saved rahenge.")
     p1, p2 = st.columns(2)
     with p1:
         print_button(pdf, f"🖨️ Bill {b.get('inv_no', '')} Print", "sbp")
@@ -2624,7 +2635,6 @@ def saved_bills_page():
             print_button(make_pdf(r), f"🖨️ LR {r['lr_no']} Print", "sbl")
         except Exception:
             pass
-    delete_ui("bill", r["lr_no"], f"Bill {b.get('inv_no', '')}", f"Sirf bill hatega. LR {', '.join(b.get('lrs') or [r['lr_no']])} saved rahenge.")
     with st.expander("👁️ Bill ka preview"):
         try:
             st.image(pdf_to_png(pdf), use_container_width=True)
@@ -4737,7 +4747,7 @@ if page == "Naya LR":
 
 def _lr_table(df):
     """Saved LR list: line par click karke LR chunein. Chuni hui rows lautata hai."""
-    st.caption("👇 List mein kisi bhi LR ki line par click karein, neeche uske Edit / Bill / Print button aa jayenge.")
+    st.caption("👇 List mein kisi bhi LR ki line par click karein, neeche uske Edit / Bill / Print / Delete button aa jayenge.")
     try:
         ev = st.dataframe(df, use_container_width=True, hide_index=True, on_select="rerun",
                           selection_mode="single-row", key=f"lr_table_{st.session_state.get('_tbl_gen', 0)}")
@@ -4801,6 +4811,7 @@ if page == "Saved LR":
                           on_click=edit_lr_cb, args=(shown[idx],))
                 e2.button("🧾 Bill dekhein" if (shown[idx].get("bill") or shown[idx].get("billed_in")) else "🧾 Is LR ka Bill banayein", use_container_width=True,
                           on_click=open_bill_cb, args=(shown[idx]["lr_no"],))
+                delete_ui("lr", shown[idx]["lr_no"], f"LR {shown[idx]['lr_no']}", "LR ki saari details hat jaayengi, wapas nahi aayengi. Zaroorat ho to pehle Backup le lein.")
                 copy_choice("ncopy_saved")
                 p1, p2 = st.columns(2)
                 with p1:
@@ -4814,7 +4825,6 @@ if page == "Saved LR":
                             print_button(make_bill_pdf(shown[idx], shown[idx]["bill"]), f"🖨️ Bill {shown[idx]['bill'].get('inv_no', '')} Print", "sbill")
                         except Exception as e:
                             st.caption(f"Bill print nahi bana: {e}")
-                delete_ui("lr", shown[idx]["lr_no"], f"LR {shown[idx]['lr_no']}", "LR ki saari details hat jaayengi, wapas nahi aayengi. Zaroorat ho to pehle Backup le lein.")
         else:
             st.warning("Koi LR nahi mila.")
         st.download_button("⬇️ Excel/CSV", df.to_csv(index=False).encode("utf-8-sig"), "lr_list.csv", "text/csv")
