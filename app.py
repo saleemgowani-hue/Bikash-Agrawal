@@ -2227,14 +2227,11 @@ def parties_page():
     q = st.text_input("🔍 Party dhoondhein", key="pt_q").strip().lower()
     shown = [k for k in keys if not q or q in (parties[k].get("name", "") + " " + parties[k].get("gstin", "")).lower()]
     if shown:
-        pk_ = pick_table(pd.DataFrame([{"Party": parties[k].get("name", k), "GSTIN": parties[k].get("gstin", ""),
+        pick_table(pd.DataFrame([{"Party": parties[k].get("name", k), "GSTIN": parties[k].get("gstin", ""),
                                     "State": GST_STATES.get(parties[k].get("state", ""), ""),
                                     "Address": str(parties[k].get("addr", "")).replace("\n", ", "),
-                                    "Bill GST": TAX_OPTS.get(tax_mode(parties[k].get("tax")), "")} for k in shown]), shown, "pt_tbl")
+                                    "Bill GST": TAX_OPTS.get(tax_mode(parties[k].get("tax")), "")} for k in shown]), [{"e": (_pt_edit_cb, (k,)), "d": ("party", k)} for k in shown], "pt_tbl")
         st.caption(CLICK)
-        if pk_:
-            st.button(f"✏️ {parties[pk_].get('name', pk_)} badlein", key="pt_ed_" + pk_, use_container_width=True, on_click=_pt_edit_cb, args=(pk_,))
-            delete_ui("party", pk_, f"Party {parties[pk_].get('name', pk_)}", "GSTIN aur address hat jaayega. Purani LR aur bill waise hi rahenge.", "_t")
     st.write(f"**{len(keys)} party**")
     opts = ["__new__"] + keys
     if ss.get("pt_pick") not in opts:
@@ -2388,21 +2385,37 @@ def _reg_add_cb():
         ss["rgmsg"] = ("error", "LR Number zaroori hai."); return
     if not (str(ss.get("rg_cnor", "")).strip() or str(ss.get("rg_cnee", "")).strip()):
         ss["rgmsg"] = ("error", "Consignor ya Consignee ka naam daalein."); return
-    if any(_norm_no(r["lr_no"]) == _norm_no(no) for r in reg_rows(True)):
+    ed = ss.get("rg_edit")
+    if any(_norm_no(r["lr_no"]) == _norm_no(no) and not (ed is not None and r.get("idx") == ed) for r in reg_rows(True)):
         ss["rgmsg"] = ("error", f"LR {no} pehle se register mein hai. Dobara nahi joda."); return
     rows = reg_manual()
-    rows.append({"date": str(ss["rg_date"]), "lr_no": no, "consignor": str(ss.get("rg_cnor", "")).strip(),
+    new = ({"date": str(ss["rg_date"]), "lr_no": no, "consignor": str(ss.get("rg_cnor", "")).strip(),
                  "consignee": str(ss.get("rg_cnee", "")).strip(), "frm": str(ss.get("rg_frm", "")).strip(),
                  "to": str(ss.get("rg_place_to", "")).strip(), "truck": str(ss.get("rg_truck", "")).strip().upper()})
+    if ed is not None and ed < len(rows):
+        rows[ed] = new
+    else:
+        rows.append(new)
     try:
         reg_manual_save(rows)
-        ss["rgmsg"] = ("success", f"LR {no} register mein jud gayi.")
+        ss["rgmsg"] = ("success", f"LR {no} " + ("badal di gayi." if ed is not None else "register mein jud gayi."))
+        ss["rg_edit"] = None
         for k in ("rg_lr", "rg_cnor", "rg_cnee", "rg_frm", "rg_place_to", "rg_truck"):
             ss[k] = ""
     except Exception as e:
         ss["rgmsg"] = ("error", f"Save nahi hua: {e}")
 
+def _reg_edit_cb(r):
+    ss = st.session_state; ss["rg_edit"] = r["idx"]
+    try:
+        ss["rg_date"] = dt.date.fromisoformat(r["date"])
+    except ValueError:
+        pass
+    for k, f in (("rg_lr", "lr_no"), ("rg_cnor", "consignor"), ("rg_cnee", "consignee"), ("rg_frm", "frm"), ("rg_place_to", "to"), ("rg_truck", "truck")):
+        ss[k] = str(r.get(f, "") or "")
+
 def _reg_del_cb(idx):
+    st.session_state["rg_edit"] = None
     rows = reg_manual()
     if 0 <= idx < len(rows):
         gone = rows.pop(idx)
@@ -2423,7 +2436,7 @@ def register_page():
         a.text_input("From", key="rg_frm")
         b.text_input("To", key="rg_place_to")
         a.text_input("Truck Number", key="rg_truck")
-        st.form_submit_button("➕ Register mein jodein", type="primary", use_container_width=True, on_click=_reg_add_cb)
+        st.form_submit_button("💾 Badlav save karein" if ss.get("rg_edit") is not None else "➕ Register mein jodein", type="primary", use_container_width=True, on_click=_reg_add_cb)
     if "rgmsg" in ss:
         kind, txt = ss.pop("rgmsg"); getattr(st, kind)(txt)
 
@@ -2446,27 +2459,25 @@ def register_page():
     st.write(f"**{len(rows)} LR**  ({d_from.strftime('%d-%m-%Y')} se {d_to.strftime('%d-%m-%Y')})")
     if rows:
         import pandas as pd
-        rr = pick_table(pd.DataFrame([{"SN": i + 1, "Date": fmt_d(r["date"]), "LR Number": r["lr_no"], "Name of Consignor": r["consignor"],
+        lr_by = {_norm_no(x["lr_no"]): x for x in lr_all()}
+        pick_table(pd.DataFrame([{"SN": i + 1, "Date": fmt_d(r["date"]), "LR Number": r["lr_no"], "Name of Consignor": r["consignor"],
                                     "Name of Consignee": r["consignee"], "From": r.get("frm", ""), "To": r.get("to", ""),
                                     "Truck Number": r["truck"], "Kahan se": r["src"]}
-                                   for i, r in enumerate(rows)]), rows, "rg_tbl")
-        st.caption("👆 Delete karna ho to line par click karein.")
-        if rr and rr["src"] == "Form":
-            delete_ui("reg", str(rr["idx"]), f"Register entry {rr['lr_no']}", "Ye haath se jodi entry hai, sirf register se hategi.")
-        elif rr:
-            delete_ui("lr", str(rr["lr_no"]), f"LR {rr['lr_no']}", LR_NOTE)
+                                   for i, r in enumerate(rows)]), [{"e": (_reg_edit_cb, (dict(r),)), "d": ("reg", str(r["idx"]))} if r["src"] == "Form" else A_lr(lr_by[_norm_no(r["lr_no"])]) if _norm_no(r["lr_no"]) in lr_by else None for r in rows], "rg_tbl")
+        st.caption(CLICK)
     period = f"{d_from.strftime('%d-%m-%Y')} to {d_to.strftime('%d-%m-%Y')}" if rows else ""
     st.download_button("📥 Excel Register download karein", reg_xlsx(rows, period),
                        file_name=f"LR_Register_{d_from.strftime('%d-%m-%Y')}_to_{d_to.strftime('%d-%m-%Y')}.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                        type="primary", use_container_width=True)
 
-def _bill_table(df):
+def _bill_table(df, acts):
     """Saved Bills list: line par click karke bill chunein."""
-    st.caption("👇 List mein kisi bhi bill ki line par click karein, neeche uske Edit / PDF / Print / Delete button aa jayenge.")
+    st.caption("👇 List mein kisi bhi bill ki line par click karein, neeche uske PDF / Print button aa jayenge. " + CLICK)
     try:
-        ev = st.dataframe(df, hide_index=True, use_container_width=True, on_select="rerun",
-                          selection_mode="single-row", key=f"sb_table_{st.session_state.get('_tbl_gen', 0)}")
+        d, cc, sig = act_cols(df, acts, "sb_table")
+        ev = st.dataframe(d, hide_index=True, use_container_width=True, on_select="rerun", column_config=cc,
+                          selection_mode="single-row", key=sig)
         return list(ev.selection.rows) if ev is not None else []
     except TypeError:
         st.dataframe(df, hide_index=True, use_container_width=True)
@@ -2475,6 +2486,7 @@ def _bill_table(df):
 
 def _bill_pick_ui(shown, sel):
     """List click ya Bill number se ek bill chunein; kuch na chuna ho to None."""
+    _click_wins(sel, "sb_jump", "_sb_last")
     j1, _j2 = st.columns([3, 1])
     jn = j1.text_input("Ya Bill number likhein", key="sb_jump", placeholder="Bill number").strip().upper()
     if jn:
@@ -2494,39 +2506,66 @@ def _bill_pick_ui(shown, sel):
 
 
 # ---------- LR / Bill delete ----------
-def _fin_links(no, bill=False):
-    """Is LR (ya bill) par likhi hisab ki entries. Inke rehte delete nahi - warna wahi number dobara bane to purana paisa usme jud jaata."""
-    n = _norm_no(no)
-    if bill:
-        return sum(1 for e in fin_all() if e.get("kind") == "pay" and e.get("bill") and _norm_no(e["bill"]) == n)
-    return sum(1 for e in fin_all() if _norm_no(e.get("trip_lr")) == n or n in [_norm_no(x) for x in e.get("lrs") or []])
+# Ek click mein turant delete. Judi hui cheezein software khud sambhalta hai, aur "Wapas laayein" se sab laut aata hai.
+def _lr_op(x):
+    return ("lr", dict(x, bill=x.get("bill"), billed_in=x.get("billed_in")))
 
-def bill_delete(lr_no):
-    """LR ka bill hatao. LR rehte hain; is bill ke baaki LR bhi phir se bina bill ke ho jaate hain."""
+def _pay_unlink(ops, test, change):
+    """Judi hui payment / kharcha entry ka link hatao; paisa hisab mein rehta hai."""
+    for e in fin_all():
+        if test(e):
+            ops.append(("fin", dict(e))); fin_save({**e, **change(e)})
+
+def bill_delete(lr_no, ops):
+    """LR ka bill hatao. LR rehte hain; is bill ka payment un LR par hi gina jaata hai."""
     rows = lr_all(); n = _norm_no(lr_no)
     main = next((x for x in rows if _norm_no(x["lr_no"]) == n), None)
     if not main or not main.get("bill"):
         raise RuntimeError("ye bill ab list mein nahi hai")
-    inv = main["bill"].get("inv_no", "")
-    if _fin_links(inv, True):
-        raise RuntimeError(f"Bill {inv} ka payment likha hua hai. Pehle '💸 Kharcha / Payment' se wo entry hatayein")
+    inv = str(main["bill"].get("inv_no", ""))
     for x in rows:
         if _norm_no((x.get("billed_in") or {}).get("lr")) == n:
-            lr_save(dict(x, billed_in=None))
-    lr_save(dict(main, bill=None))
+            ops.append(_lr_op(x)); lr_save(dict(x, bill=x.get("bill"), billed_in=None))
+    ops.append(_lr_op(main)); lr_save(dict(main, bill=None, billed_in=main.get("billed_in")))
+    _pay_unlink(ops, lambda e: e.get("kind") == "pay" and e.get("bill") and _norm_no(e["bill"]) == _norm_no(inv), lambda e: {"bill": ""})
     return inv
 
-def lr_delete(no):
-    """Ek LR hamesha ke liye hatao. Bill ya hisab mein ho to pehle wo hatana padega."""
-    d = lr_get(no)
+def _bill_drop_lr(rows, main, n, ops):
+    """Kai LR wale bill se ek LR nikaalo; bill baaki LR ka bana rehta hai."""
+    b = json.loads(json.dumps(main["bill"])); lines = bill_lines(main, b)
+    keep = [x for x in lines if _norm_no(x.get("lr_no")) != n]
+    by = {_norm_no(x["lr_no"]): x for x in rows}
+    left = [by[_norm_no(x.get("lr_no"))] for x in keep if _norm_no(x.get("lr_no")) in by]
+    if not left:
+        return bill_delete(main["lr_no"], ops)
+    old = bill_lr_info([by[_norm_no(x.get("lr_no"))] for x in lines if _norm_no(x.get("lr_no")) in by]); new = bill_lr_info(left)
+    for k, v in new.items():   # haath se badla hua mat chhedo
+        if str(b.get(k) or "") == str(old.get(k) or ""):
+            b[k] = v
+    b["lines"] = keep; b["lrs"] = [str(x["lr_no"]) for x in left]
+    b["rate"], b["runit"], b["descr"] = keep[0].get("rate", ""), keep[0].get("runit", ""), keep[0].get("descr", "")
+    b["qty"] = keep[0].get("qty", "") if len(keep) == 1 else qty_total(keep)
+    b["amount"] = f"{sum(num(x.get('amount')) + num(x.get('oth')) for x in keep):.2f}"
+    head = main if _norm_no(main["lr_no"]) != n else left[0]
+    for x in left:
+        ops.append(_lr_op(x))
+        me = _norm_no(x["lr_no"]) == _norm_no(head["lr_no"])
+        lr_save(dict(x, bill=b if me else None, billed_in=None if me else {"inv_no": b.get("inv_no", ""), "lr": head["lr_no"]}))
+    return ""
+
+def lr_delete(no, ops):
+    """Ek LR hatao. Bill mein ho to bill se bhi nikal jaata hai (akela LR ho to bill bhi hat jaata hai)."""
+    rows = lr_all(); n = _norm_no(no)
+    d = next((x for x in rows if _norm_no(x["lr_no"]) == n), None)
     if not d:
         raise RuntimeError("ye LR ab list mein nahi hai")
-    b = d.get("bill") or d.get("billed_in")
-    if b:
-        raise RuntimeError(f"ye LR Bill {b.get('inv_no', '')} mein hai, pehle wo bill delete karein")
-    n = _fin_links(no)
-    if n:
-        raise RuntimeError(f"is LR par hisab ki {n} entry hai. Pehle '💸 Kharcha / Payment' ya '📋 Trip Register' se wo hatayein")
+    ops.append(("newlr", _lr_op(d)[1])); more = ""
+    main = d if d.get("bill") else next((x for x in rows if x.get("bill") and _norm_no(x["lr_no"]) == _norm_no((d.get("billed_in") or {}).get("lr"))), None)
+    if main:
+        inv = str(main["bill"].get("inv_no", ""))
+        more = f" Uska Bill {inv} bhi delete ho gaya." if _bill_drop_lr(rows, main, n, ops) else f" Bill {inv} ab baaki LR ka hai."
+    _pay_unlink(ops, lambda e: n in [_norm_no(x) for x in e.get("lrs") or []], lambda e: {"lrs": [x for x in e["lrs"] if _norm_no(x) != n], **({"bill": ""} if len(e["lrs"]) == 1 else {})})
+    _pay_unlink(ops, lambda e: e.get("trip_lr") and _norm_no(e["trip_lr"]) == n, lambda e: {"trip_lr": ""})
     sb = _sb()
     if sb:
         import requests
@@ -2539,76 +2578,177 @@ def lr_delete(no):
     else:
         with db() as c:
             c.execute("delete from lr where lr_no=?", (d["lr_no"],))
+    return more
+
+def _clear_lists():
     for g in (lr_numbers, party_names, place_names, truck_names):
         g.clear()
 
+def _undo_ops(ops):
+    for kind, v in ops:
+        if kind == "newlr" and lr_exists(v["lr_no"]):
+            raise RuntimeError(f"LR {v['lr_no']} number se nayi LR ban chuki hai")
+    for kind, v in reversed(ops):
+        if kind in ("lr", "newlr"):
+            lr_save(v)
+        elif kind == "fin":
+            fin_save(v)
+        elif kind == "kv":
+            kv_set(*v)
+        elif kind == "file":
+            open(v[0], "wb").write(v[1])
+
+def _undo_cb():
+    ss = st.session_state; u = ss.pop("undo", None)
+    if not u:
+        return
+    try:
+        _undo_ops(u["ops"]); ss["delmsg"] = ("success", "Wapas aa gaya.")
+    except Exception as e:
+        ss["undo"] = u; ss["delmsg"] = ("error", f"Wapas nahi aaya: {e}.")
+    _clear_lists(); ss["_tbl_gen"] = ss.get("_tbl_gen", 0) + 1
+
 def _delete_cb(kind, no):
-    ss = st.session_state
-    ss["del_ask"] = None
+    ss = st.session_state; ops = []
     try:
         if kind == "bill":
-            inv = bill_delete(no)
-            ss["delmsg"] = ("success", f"Bill {inv} delete ho gaya. Uske LR saved hain, unka naya bill ban sakta hai.")
+            msg = f"Bill {bill_delete(no, ops)} delete ho gaya. Uske LR saved hain."
         elif kind == "fin":
-            ss["delmsg"] = ("success", _fin_entry_delete(no))
+            msg = _fin_entry_delete(no, ops)
+        elif kind == "part":
+            i_, fld = no.split("|"); e = next((x for x in fin_all() if x["id"] == i_), None)
+            if not e:
+                raise RuntimeError("ye trip ab list mein nahi hai")
+            ops.append(("fin", dict(e))); fin_save({**e, fld: 0}); msg = "Trip se ye rakam delete ho gayi. Trip bani hui hai."
+        elif kind == "trip":
+            t = json.loads(no); more = ""
+            for i_ in t["reg"]:
+                _fin_entry_delete(i_, ops)
+            for n_ in t["lr"]:
+                more += f" LR {n_} bhi delete ho gaya." + lr_delete(n_, ops)
+                if _norm_no(ss.get("edit_lr")) == _norm_no(n_):
+                    reset_form()
+            msg = "Trip delete ho gayi." + more
         elif kind == "party":
-            nm = bill_parties().get(no, {}).get("name", no); bill_party_delete(no)
+            ps = bill_parties(); ops.append(("kv", (PARTY_KEY, json.dumps(ps, ensure_ascii=False))))
+            bill_party_delete(no); msg = f"Party {ps.get(no, {}).get('name', no)} delete ho gayi."
             if ss.get("pt_pick") == no:
                 ss["pt_pick"] = "__new__"; _pt_load_cb()
-            ss["delmsg"] = ("success", f"Party {nm} delete ho gayi.")
         elif kind == "reg":
-            _reg_del_cb(int(no)); ss.pop("rgmsg", None); ss["delmsg"] = ("success", "Register ki entry delete ho gayi.")
+            ops.append(("kv", (REG_KEY, json.dumps(reg_manual(), ensure_ascii=False))))
+            _reg_del_cb(int(no)); ss.pop("rgmsg", None); msg = "Register ki entry delete ho gayi."
         elif kind == "fleet":
-            f = fleet_get(); nm = f.pop(no, {}).get("name", no); kv_set(FLEET_KEY, json.dumps(f, ensure_ascii=False))
-            truck_names.clear(); ss.pop("fl_pick", None); ss["delmsg"] = ("success", f"{nm} list se delete ho gayi.")
+            f = fleet_get(); ops.append(("kv", (FLEET_KEY, json.dumps(f, ensure_ascii=False))))
+            nm = f.pop(no, {}).get("name", no); kv_set(FLEET_KEY, json.dumps(f, ensure_ascii=False)); ss.pop("fl_pick", None); msg = f"{nm} list se delete ho gayi."
         elif kind == "img":
-            os.remove({"sign": SIGN, "stamp": STAMP}[no]); ss["delmsg"] = ("success", "Photo delete ho gayi.")
+            p = {"sign": SIGN, "stamp": STAMP}[no]; ops.append(("file", (p, open(p, "rb").read()))); os.remove(p); msg = "Photo delete ho gayi."
         else:
-            lr_delete(no)
-            ss["delmsg"] = ("success", f"LR {no} delete ho gaya.")
+            msg = f"LR {no} delete ho gaya." + lr_delete(no, ops)
             if _norm_no(ss.get("edit_lr")) == _norm_no(no):
                 reset_form()          # form mein khula tha - galti se dobara save na ho
     except Exception as e:
-        ss["delmsg"] = ("error", f"Delete nahi hua: {e}."); return
+        try:   # beech mein ruka to jo badla tha use wapas karo
+            _undo_ops([o for o in ops if o[0] != "newlr"])
+        except Exception:
+            pass
+        _clear_lists(); ss["delmsg"] = ("error", f"Delete nahi hua: {e}."); return
+    _clear_lists()
+    ss["undo"] = {"ops": ops, "msg": msg, "page": ss.get("page")}
     ss["bill_lr"] = ss["b_for"] = None; ss.pop("b_pick", None)
     ss["lr_jump"] = ss["sb_jump"] = ""
     ss["_tbl_gen"] = ss.get("_tbl_gen", 0) + 1   # list ka purana selection hatao
 
 def _del_msg():
-    if "delmsg" in st.session_state:
-        k_, t_ = st.session_state.pop("delmsg"); getattr(st, k_)(t_)
+    ss = st.session_state
+    if "delmsg" in ss:
+        k_, t_ = ss.pop("delmsg"); getattr(st, k_)(t_)
+    u = ss.get("undo")
+    if u and u["page"] != ss.get("page"):
+        ss.pop("undo"); u = None
+    if u:
+        c1, c2 = st.columns([3, 1])
+        c1.success("🗑️ " + u["msg"]); c2.button("↩️ Wapas laayein", key="undo_btn", use_container_width=True, on_click=_undo_cb)
 
-def _ask_del(tag):
-    st.session_state["del_ask"] = tag
+def delete_ui(kind, no, label, note="", k=""):
+    """Ek click = turant delete. k = ek hi page par do jagah ho to alag key."""
+    st.button(f"🗑️ {label} Delete karein", key=f"del_{kind}_{no}{k}", help=note or None, use_container_width=True, on_click=_delete_cb, args=(kind, no))
 
-def delete_ui(kind, no, label, note, k=""):
-    """Saamne Delete button; dabane par ek baar pakka poochta hai - galti se na hate. k = ek hi page par do jagah ho to alag key."""
-    tag = f"{kind}|{no}|{k}"
-    if st.session_state.get("del_ask") != tag:
-        st.button(f"🗑️ {label} Delete karein", key=f"ask_{kind}_{no}{k}", use_container_width=True, on_click=_ask_del, args=(tag,))
+def _df_sig(df):
+    """List badalte hi purana click hat jaaye - warna wahi line number doosri entry par lag jaata."""
+    return f"{zlib.crc32(df.to_csv(index=False).encode('utf-8')):x}_{st.session_state.get('_tbl_gen', 0)}"
+
+def _click_wins(sel, jump, last):
+    """List mein nayi line par click hua to upar likha purana number hata do."""
+    ss = st.session_state
+    if sel and sel != ss.get(last):
+        ss[jump] = ""
+    ss[last] = list(sel or [])
+
+HAS_BTN = hasattr(st.column_config, "ButtonColumn")   # table ke andar button (naya Streamlit)
+
+def _row_cb(ck, acts, which):
+    """List ki line ka Edit / Delete dabaya."""
+    c = st.session_state.get(ck)
+    x = acts[c["row"]].get(which) if c and c["row"] < len(acts) else None
+    if x and which == "d":
+        _delete_cb(*x)
+    elif x:
+        x[0](*x[1])
+
+def act_cols(df, acts, key):
+    """Har line ke aakhir mein Edit aur Delete button. acts[i] = {"e": (function, args), "d": (kind, no)}, na ho to None."""
+    sig = f"{key}_{_df_sig(df)}"
+    if not HAS_BTN:
+        return df, {}, sig
+    df = df.copy(); cc = {}
+    for w, h, lab in (("e", "Edit", "✏️ Edit"), ("d", "Delete", "🗑️ Delete")):
+        df[h] = [lab if x and x.get(w) else None for x in acts]
+        cc[h] = st.column_config.ButtonColumn(h, width=92, type="secondary", key=f"{w}_{sig}", on_click=_row_cb, args=(f"{w}_{sig}", [x or {} for x in acts], w))
+    return df, cc, sig
+
+def _row_btns(x, key):
+    """Purane Streamlit mein: chuni hui line ke button neeche."""
+    c1, c2 = st.columns(2)
+    if x and x.get("e"):
+        c1.button("✏️ Edit", key="re_" + key, use_container_width=True, on_click=x["e"][0], args=x["e"][1])
+    if x and x.get("d"):
+        c2.button("🗑️ Delete", key="rd_" + key, use_container_width=True, on_click=_delete_cb, args=x["d"])
+
+def pick_table(df, acts, key):
+    d, cc, sig = act_cols(df, acts, key)
+    if HAS_BTN:
+        st.dataframe(d, hide_index=True, use_container_width=True, column_config=cc, key=sig)
         return
-    st.warning(f"**{label} hamesha ke liye delete karein?** {note}")
-    y, n = st.columns(2)
-    y.button("🗑️ Haan, delete karein", key=f"del_{kind}_{no}{k}", type="primary", use_container_width=True, on_click=_delete_cb, args=(kind, no))
-    n.button("✖️ Nahi, rehne dein", key=f"nodel_{kind}_{no}{k}", use_container_width=True, on_click=_ask_del, args=(None,))
-
-def pick_table(df, ents, key):
-    """List jisme line par click karke entry chunte hain. Chuni hui entry (ya None) lautata hai."""
-    ev = st.dataframe(df, hide_index=True, use_container_width=True, on_select="rerun", selection_mode="single-row", key=f"{key}_{len(ents)}_{st.session_state.get('_tbl_gen', 0)}")
+    ev = st.dataframe(d, hide_index=True, use_container_width=True, on_select="rerun", selection_mode="single-row", key=sig)
     s = list(ev.selection.rows) if ev is not None else []
-    return ents[s[0]] if s and s[0] < len(ents) else None
+    if s and s[0] < len(acts):
+        _row_btns(acts[s[0]], key)
 
-CLICK = "👆 Badalna ya delete karna ho to line par click karein."
-LR_NOTE = "LR ki saari details hat jaayengi, wapas nahi aayengi. Zaroorat ho to pehle Backup le lein."
+def A_lr(r):
+    return {"e": (edit_lr_cb, (r,)), "d": ("lr", str(r["lr_no"]))}
 
-def _fin_entry_delete(eid):
+def A_exp(e):
+    """Kharcha / payment / advance. Trip Register ki trip ka hissa ho to delete par sirf wahi rakam hatti hai, poori trip nahi."""
+    if e.get("_part"):
+        return {"e": (_fin_edit_cb, (e["id"], "trip")), "d": ("part", f"{e['id']}|{e['_part']}")}
+    return {"e": (_fin_edit_cb, (e["id"], e["kind"])), "d": ("fin", e["id"])}
+
+def A_trip(t):
+    e = (_fin_edit_cb, (t["reg"][0]["id"], "trip")) if t["reg"] else (edit_lr_cb, (t["lrs"][0],))
+    return {"e": e, "d": ("trip", json.dumps({"reg": [x["id"] for x in t["reg"]], "lr": [str(r["lr_no"]) for r in t["lrs"]]}))}
+
+CLICK = "👉 Har line ke aakhir mein ✏️ Edit aur 🗑️ Delete hai (mobile par list ko side mein khiskayein)." if HAS_BTN else "👆 Line par click karein, neeche Edit aur Delete aayega."
+LR_NOTE = "Ek click mein delete hoga. LR bill mein ho to bill se bhi nikal jaayega."
+
+def _fin_entry_delete(eid, ops):
     ss = st.session_state; fins = fin_all()
     e = next((x for x in fins if x["id"] == eid), None)
     if not e:
         raise RuntimeError("ye entry ab list mein nahi hai")
-    if e["kind"] == "trip" and any(x.get("kind") == "pay" and x.get("trip") == eid for x in fins):
-        raise RuntimeError("is trip ka payment likha hua hai. Pehle '💸 Kharcha / Payment' se wo payment delete karein")
-    fin_delete(eid); truck_names.clear()
+    ops.append(("fin", dict(e)))
+    if e["kind"] == "trip":
+        _pay_unlink(ops, lambda x: x.get("kind") == "pay" and x.get("trip") == eid, lambda x: {"trip": ""})
+    fin_delete(eid)
     for k, gen in (("fin_edit", "fin_gen"), ("treg_edit", "treg_gen"), ("emi_edit", "emi_gen")):
         if ss.get(k) == eid:
             ss[k] = None; ss[gen] = ss.get(gen, 0) + 1
@@ -2618,33 +2758,13 @@ def _fin_edit_cb(eid, kind):
     """Entry ko uske apne page par badalne ke liye kholo."""
     ss = st.session_state
     pg, k, gen = {"trip": ("📋 Trip Register", "treg_edit", "treg_gen"), "loan": ("📈 Dashboard / Hisab", "emi_edit", "emi_gen")}.get(kind, ("💸 Kharcha / Payment", "fin_edit", "fin_gen"))
+    if kind == "loan":
+        ss["hs_sec"] = "🏦 EMI / Loan"
     ss["page"] = pg; ss[k] = eid; ss[gen] = ss.get(gen, 0) + 1; ss["_tbl_gen"] = ss.get("_tbl_gen", 0) + 1
-
-def fin_manage(eid, fins, k=""):
-    """Chuni hui hisab entry ke Badlein / Delete button."""
-    e = next((x for x in fins if x["id"] == eid), None)
-    if not e:
-        return
-    if e["kind"] == "trip":
-        lab = f"Trip {fmt_d(e.get('date'))} {e.get('truck', '')} {e.get('to', '')}".strip(); note = "Is trip ka Advance, Diesel, Expenses, Fare sab hat jaayega."
-    elif e["kind"] == "loan":
-        lab = f"Loan {e.get('truck', '')} {e.get('bank', '')}".strip(); note = "Loan ka record hatega. Bhari hui EMI kharche mein bani rahegi."
-    else:
-        lab = {"pay": "Payment", "dadv": "Driver ne wapas kiya" if e.get("dir") == "back" else "Driver Advance"}.get(e["kind"], e.get("cat", "Kharcha")) + f" ₹ {inr(num(e.get('amount')))} ({fmt_d(e.get('date'))})"; note = "Saari reports se bhi hat jaayegi."
-    st.button(f"✏️ {lab} badlein", key=f"fedit_{eid}{k}", use_container_width=True, on_click=_fin_edit_cb, args=(eid, e["kind"]))
-    delete_ui("fin", eid, lab, note, k)
-
-def trip_manage(t, fins, k=""):
-    """Ek trip: register ki entry aur uski LR, dono ka delete."""
-    for e in t["reg"]:
-        fin_manage(e["id"], fins, k)
-    for r in t["lrs"]:
-        delete_ui("lr", str(r["lr_no"]), f"LR {r['lr_no']}", LR_NOTE, k)
 
 def saved_bills_page():
     ss = st.session_state
     st.subheader("🗂️ Saved Bills")
-    _del_msg()
     try:
         rows = [r for r in lr_all() if (r.get("bill") or {}).get("inv_no")]
     except Exception as e:
@@ -2681,7 +2801,7 @@ def saved_bills_page():
     if not shown:
         st.info("In filters mein koi bill nahi mila."); return
     import pandas as pd
-    _sel = _bill_table(pd.DataFrame(table))
+    _sel = _bill_table(pd.DataFrame(table), [{"e": (open_bill_cb, (r["lr_no"],)), "d": ("bill", str(r["lr_no"]))} for r in shown])
     idx = _bill_pick_ui(shown, _sel)
     if idx is None:
         return
@@ -2912,10 +3032,10 @@ def reports_page():
         st.dataframe(pd.DataFrame([{"Month": k.strftime("%B %Y"), "No. of LR": v[0], "Freight": inr(v[1]), "Advance": inr(v[2]),
                                     "Balance": inr(v[1] - v[2])} for k, v in sorted(bm.items())]), hide_index=True, use_container_width=True)
     with t3:
-        st.dataframe(pd.DataFrame([{"Date": _lr_date(r).strftime("%d-%m-%Y"), "LR No": r["lr_no"], "Consignor": r.get("consignor", ""),
+        pick_table(pd.DataFrame([{"Date": _lr_date(r).strftime("%d-%m-%Y"), "LR No": r["lr_no"], "Consignor": r.get("consignor", ""),
                                     "Consignee": r.get("consignee", ""), "From": r.get("frm", ""), "To": r.get("to", ""),
                                     "Truck": r.get("truck", ""), "Freight": inr(lr_total(r))} for r in rows]),
-                     hide_index=True, use_container_width=True)
+                   [A_lr(r) for r in rows], "rp_lrs")
     st.download_button("📥 Excel Report download karein (Day-wise + Month-wise + LR Details)", report_xlsx(rows, d_from, d_to),
                        file_name=f"LR_Report_{d_from.strftime('%d-%m-%Y')}_to_{d_to.strftime('%d-%m-%Y')}.xlsx",
                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary", use_container_width=True)
@@ -3142,7 +3262,7 @@ def fin_xlsx(sl, title, entries=None, extra=()):
 
 def cash_rows(rows, fins, a, z):
     """Asli date se paisa aaya / gaya: LR advance + payment + kharcha."""
-    out = [[_lr_date(r), "LR Advance", f"LR {r['lr_no']} | {r.get('consignee') or r.get('consignor') or ''}", "", num(r.get("advance")), 0, None] for r in rows if num(r.get("advance")) and _lr_date(r)]
+    out = [[_lr_date(r), "LR Advance", f"LR {r['lr_no']} | {r.get('consignee') or r.get('consignor') or ''}", "", num(r.get("advance")), 0, {"e": (edit_lr_cb, (r,)), "d": None}] for r in rows if num(r.get("advance")) and _lr_date(r)]
     md = lr_money(rows); isp = {_norm_no(r["lr_no"]) for r in rows if r.get("ftype") == "Paid"}; done = {}
     for e in fins:   # Paid LR ka payment alag se bhi likha ho to do baar na gine
         ks = [_norm_no(x) for x in e.get("lrs") or [] if _norm_no(x) in isp]
@@ -3154,7 +3274,7 @@ def cash_rows(rows, fins, a, z):
         k = _norm_no(r["lr_no"])
         x = round(md[k]["due"] - num(r.get("advance")) - done.get(k, 0), 2) if k in isp else 0
         if x > 0 and _lr_date(r):
-            out.append([_lr_date(r), "Paid LR", f"LR {r['lr_no']} | {r.get('consignee') or r.get('consignor') or ''}", "", x, 0, None])
+            out.append([_lr_date(r), "Paid LR", f"LR {r['lr_no']} | {r.get('consignee') or r.get('consignor') or ''}", "", x, 0, {"e": (edit_lr_cb, (r,)), "d": None}])
     for e in fins:
         d = _edate(e)
         if not d:
@@ -3162,20 +3282,20 @@ def cash_rows(rows, fins, a, z):
         if e.get("kind") == "trip":
             to_ = " | ".join(str(x) for x in (e.get("truck"), e.get("to"), e.get("party")) if x)
             if num(e.get("advance")) and e.get("adv_by") != "driver":
-                out.append([d, "Trip Advance", to_, "", num(e["advance"]), 0, e["id"]])
+                out.append([d, "Trip Advance", to_, "", num(e["advance"]), 0, A_exp({"id": e["id"], "_part": "advance"})])
             elif num(e.get("advance")):
-                out.append([d, "Driver Advance", f"{e.get('driver', '')} | {to_}", "", 0, num(e["advance"]), e["id"]])
-            out += [[d, x["cat"], to_, "", 0, num(x["amount"]), e["id"]] for x in trip_parts(e) if x["mode"] != ADV]
+                out.append([d, "Driver Advance", f"{e.get('driver', '')} | {to_}", "", 0, num(e["advance"]), A_exp({"id": e["id"], "_part": "advance"})])
+            out += [[d, x["cat"], to_, "", 0, num(x["amount"]), A_exp(x)] for x in trip_parts(e) if x["mode"] != ADV]
         elif e.get("kind") == "loan" or e.get("mode") == ADV:
             continue   # advance dete waqt paisa ja chuka
         elif e.get("kind") == "dadv":
             back = e.get("dir") == "back"
-            out.append([d, "Driver ne wapas kiya" if back else "Driver Advance", " | ".join(x for x in (e.get("driver"), e.get("truck"), e.get("note")) if x), e.get("mode", ""), num(e["amount"]) if back else 0, 0 if back else num(e["amount"]), e["id"]])
+            out.append([d, "Driver ne wapas kiya" if back else "Driver Advance", " | ".join(x for x in (e.get("driver"), e.get("truck"), e.get("note")) if x), e.get("mode", ""), num(e["amount"]) if back else 0, 0 if back else num(e["amount"]), A_exp(e)])
         elif e.get("kind") == "pay":
             what = "Register trip" if e.get("trip") else f"Bill {e['bill']}" if e.get("bill") else "LR " + ", ".join(e.get("lrs") or []) if e.get("lrs") else "On account"
-            out.append([d, "Payment aaya", " | ".join(x for x in (what, e.get("party"), e.get("note")) if x), e.get("mode", ""), num(e["amount"]), 0, e["id"]])
+            out.append([d, "Payment aaya", " | ".join(x for x in (what, e.get("party"), e.get("note")) if x), e.get("mode", ""), num(e["amount"]), 0, A_exp(e)])
         else:
-            out.append([d, e.get("cat", ""), " | ".join(x for x in (e.get("truck"), exp_note(e)) if x), e.get("mode", ""), 0, num(e["amount"]), e["id"]])
+            out.append([d, e.get("cat", ""), " | ".join(x for x in (e.get("truck"), exp_note(e)) if x), e.get("mode", ""), 0, num(e["amount"]), A_exp(e)])
     return sorted([x for x in out if a <= x[0] <= z], key=lambda x: x[0])
 
 def period_pick(p, first=0):
@@ -3391,12 +3511,9 @@ def entry_page():
             return "Driver ne wapas kiya" if e.get("dir") == "back" else "Driver Advance"
         what = e.get("cat", "") if e["kind"] == "exp" else "Payment " + (f"Bill {e['bill']}" if e.get("bill") else "LR " + ", ".join(e.get("lrs") or []) if e.get("lrs") else e.get("party", ""))
         return what
-    pk_ = pick_table(pd.DataFrame([{"Date": fmt_d(e.get("date")), "Kya": line(e), "Truck / Party": e.get("truck") or e.get("party") or "-", "Detail": exp_note(e), "Mode": e.get("mode", ""),
-                                "Aaya": inr(num(e["amount"])) if e["kind"] == "pay" or e.get("dir") == "back" else "", "Gaya": inr(num(e["amount"])) if e["kind"] == "exp" or e.get("dir") == "give" else ""} for e in show]), show, "fin_tbl")
+    pick_table(pd.DataFrame([{"Date": fmt_d(e.get("date")), "Kya": line(e), "Truck / Party": e.get("truck") or e.get("party") or "-", "Detail": exp_note(e), "Mode": e.get("mode", ""),
+                                "Aaya": inr(num(e["amount"])) if e["kind"] == "pay" or e.get("dir") == "back" else "", "Gaya": inr(num(e["amount"])) if e["kind"] == "exp" or e.get("dir") == "give" else ""} for e in show]), [A_exp(e) for e in show], "fin_tbl")
     st.caption(CLICK)
-    if pk_:
-        fin_manage(pk_["id"], fins)
-
 # ---------- TRIP REGISTER: haath wale register jaisi report (Date, Advance, From, To, Diesel, Expenses, Detention, Motor Parts, Total Fare) ----------
 PARTS_CATS = ("Motor Parts", "Repairing & Maintenance", "Tyre Expenses")
 
@@ -3405,7 +3522,8 @@ def trip_parts(e):
     out = [("Diesel", num(e.get("diesel"))), ("Trip Kharcha", num(e.get("expense"))), ("Motor Parts", num(e.get("parts")))]
     if e.get("det_by") == "us":
         out.append(("Detention", num(e.get("detention"))))
-    return [{"id": e.get("id"), "kind": "exp", "cat": c, "amount": a, "date": e.get("date"), "at": e.get("at"), "truck": e.get("truck", ""), "note": e.get("note", ""),
+    fld = {"Diesel": "diesel", "Trip Kharcha": "expense", "Motor Parts": "parts", "Detention": "detention"}
+    return [{"id": e.get("id"), "_part": fld[c], "kind": "exp", "cat": c, "amount": a, "date": e.get("date"), "at": e.get("at"), "truck": e.get("truck", ""), "note": e.get("note", ""),
              "driver": e.get("driver", ""), "mode": ADV if e.get("adv_by") == "driver" and c in (e.get("adv_for") or []) else ""} for c, a in out if a]
 
 def trip_reg_rows(sl):
@@ -3617,21 +3735,23 @@ def trip_reg_page():
     df = pd.DataFrame([{"Date": r["date"].strftime("%d/%m/%y"), "Advance": reg_num(r["adv"]) if r["adv"] else "", "Truck": r["truck"], "From": r["frm"], "To": r["to"], "Diesel": reg_num(r["diesel"]) if r["diesel"] else "",
                         "Expenses": reg_num(r["exp"]) if r["exp"] else "", "Detention": reg_num(r["det"]) if r["det"] else "", "Motor Parts": reg_num(r["parts"]) if r["parts"] else "",
                         "Total Fare": reg_num(r["fare"]) if r["fare"] else "", "Party": r["party"], "Note": r["note"], "LR": r["lr"], "Profit": reg_num(r["profit"]) if r["fare"] else ""} for r in rg])
-    ev = st.dataframe(df, hide_index=True, use_container_width=True, on_select="rerun", selection_mode="single-row", key=f"tg_tbl_{ss.get('treg_gen', 0)}_{ss.get('_tbl_gen', 0)}_{tk}_{a}_{z}")
+    acts = [A_trip(r["t"]) for r in rg]
+    d_, cc_, sig_ = act_cols(df, acts, f"tg_tbl{ss.get('treg_gen', 0)}")
+    ev = st.dataframe(d_, hide_index=True, use_container_width=True, on_select="rerun", selection_mode="single-row", column_config=cc_, key=sig_)
     st.markdown("**Total:** " + "  |  ".join(f"{h.title()} ₹ {reg_num(sum(r[k] for r in rg))}" for k, h in REG_COLS))
     if any(not r["fare"] for r in rg):
         st.caption("Jis trip mein Total Fare nahi likha, uska profit yahan khaali hai, aur Dashboard mein sirf kharcha ginne se nuksaan dikhega. Fare pata chalne par trip badal kar bhar dein.")
     sel = [i for i in (ev.selection.rows if ev is not None else []) if i < len(rg)]
-    if not sel:
-        st.caption(CLICK)
-    else:
+    st.caption(CLICK + " LR se bani trip delete karne par uski LR bhi hatti hai.")
+    if sel:
         r = rg[sel[0]]
         if not r["t"]["reg"]:
-            st.info(f"Ye trip LR {r['lr']} se bani hai. Diesel, kharcha ya detention jodna ho to neeche dabayein.")
+            st.info(f"Ye trip LR {r['lr']} se bani hai. Diesel, kharcha ya detention jodna ho to ye button dabayein.")
             if st.button("➕ Is trip ka kharcha likhein", key="treg_add", use_container_width=True):
                 ss["treg_pre"] = {"date": str(r["date"]), "truck": r["truck"], "trip_lr": str(r["t"]["lrs"][0]["lr_no"])}; ss["treg_edit"] = None
                 ss["treg_gen"] = ss.get("treg_gen", 0) + 1; st.rerun()
-        trip_manage(r["t"], fins)
+        if not HAS_BTN:
+            _row_btns(acts[sel[0]], "treg")
     pdf = trip_reg_pdf(rg, tn.get(tk, ""), period); fn = f"Trip_Register_{tk or 'All'}_{a:%d-%m-%Y}_to_{z:%d-%m-%Y}"
     c1, c2 = st.columns(2)
     c1.download_button("📄 Register PDF", pdf, file_name=fn + ".pdf", mime="application/pdf", type="primary", use_container_width=True)
@@ -3659,6 +3779,9 @@ def all_trucks(rows, fins, fleet=None):
         if truck_key(x):
             out.setdefault(truck_key(x), str(x).strip().upper())
     return out
+
+def _fl_edit_cb(k):
+    st.session_state["fl_pick"] = k
 
 def fleet_page():
     ss = st.session_state
@@ -3697,15 +3820,15 @@ def fleet_page():
     if not fleet:
         return
     st.markdown(f"**Kul {len(fleet)} gaadi**")
-    st.dataframe(pd.DataFrame([{"Gaadi": f.get("name"), "Driver": f.get("driver", ""), "LR": sum(1 for r in rows if truck_key(r.get("truck")) == k)} for k, f in sorted(fleet.items())]), hide_index=True, use_container_width=True)
-    k = st.selectbox("Gaadi chunein (driver badalne ya hatane ke liye)", sorted(fleet), key="fl_pick", format_func=lambda k: fleet.get(k, {}).get("name", k))
+    pick_table(pd.DataFrame([{"Gaadi": f.get("name"), "Driver": f.get("driver", ""), "LR": sum(1 for r in rows if truck_key(r.get("truck")) == k)} for k, f in sorted(fleet.items())]), [{"e": (_fl_edit_cb, (k,)), "d": ("fleet", k)} for k in sorted(fleet)], "fl_tbl")
+    st.caption(CLICK)
+    k = st.selectbox("Gaadi chunein (driver badalne ke liye)", sorted(fleet), key="fl_pick", format_func=lambda k: fleet.get(k, {}).get("name", k))
     if k not in fleet:
         return
     f = fleet[k]
     drv = _pick_or_new(st, "Driver", driver_names(fins), f.get("driver", ""), g + k + "drv", "driver ka naam")
     if st.button("💾 Driver save karein", type="primary", use_container_width=True, key="fl_save"):
         save({**fleet, k: {**f, "driver": drv}}, f"{f.get('name', k)} save ho gayi.")
-    delete_ui("fleet", k, f"Gaadi {f.get('name', k)}", "Sirf is list se hategi. LR aur hisab rehte hain.")
 
 def _bars(ta):
     """Gaadi-wise net profit: fayda neela, nuksaan laal. Neeche table bhi hai."""
@@ -3791,9 +3914,9 @@ def driver_book(fins):
         d = D.setdefault(_pkey(name), {"name": name, "given": 0.0, "spent": 0.0, "salary": 0.0, "back": 0.0, "items": []})
         for f, v in k.items():
             d[f] = round(d[f] + v, 2)
-        d["items"].append({"id": e["id"], "date": date, "what": what, "given": 0.0, "spent": 0.0, "salary": 0.0, "back": 0.0, **k})
+        d["items"].append({"src": x if e.get("kind") == "trip" and x else e, "date": date, "what": what, "given": 0.0, "spent": 0.0, "salary": 0.0, "back": 0.0, **k})
     for e in sorted(fins, key=lambda e: (str(e.get("date")), str(e.get("at")))):
-        d = _edate(e)
+        d = _edate(e); x = None
         if e.get("kind") == "dadv":
             back = e.get("dir") == "back"
             add(e.get("driver"), d, " | ".join(x for x in ("Wapas kiya" if back else "Advance diya", e.get("truck"), e.get("mode"), e.get("note")) if x), **{"back" if back else "given": num(e["amount"])})
@@ -3803,7 +3926,7 @@ def driver_book(fins):
         elif e.get("kind") == "trip" and e.get("adv_by") == "driver":
             w = f"Trip {e.get('truck', '')} {e.get('to', '')}"
             if num(e.get("advance")):
-                add(e.get("driver"), d, w + " | Advance", given=num(e["advance"]))
+                x = {"id": e["id"], "_part": "advance"}; add(e.get("driver"), d, w + " | Advance", given=num(e["advance"]))
             for x in trip_parts(e):
                 if x["mode"] == ADV:
                     add(e.get("driver"), d, w + " | " + x["cat"], spent=num(x["amount"]))
@@ -3898,7 +4021,9 @@ def _emi_section(rows, fins, H):
     ed = next((e for e in fins if e["id"] == ss.get("emi_edit")), None) or {}
     ln = H["ln"]
     if ln:
-        _show(H["B"]["emi"])
+        hs_, _w, rs_, tot_ = _fmt_rows(H["B"]["emi"])
+        pick_table(pd.DataFrame([[str(v) for v in r] for r in rs_ + [tot_]], columns=hs_), [{"e": (_fin_edit_cb, (l["l"]["id"], "loan")), "d": ("fin", l["l"]["id"])} for l in ln] + [None], "emi_tbl")
+        st.caption(CLICK)
         for l in ln:
             if l["over"]:
                 st.warning(f"{l['truck']} ({l['bank']}): ₹ {inr(l['over'])} ki EMI ki date nikal chuki hai.")
@@ -3947,16 +4072,10 @@ def _emi_section(rows, fins, H):
                 fin_save(e); ss["emi_msg"] = f"{tr} ka loan save ho gaya."; ss["emi_edit"] = None; ss["emi_gen"] = ss.get("emi_gen", 0) + 1; st.rerun()
         if ed and b2.button("✖️ Chhodein", key="emi_cancel", use_container_width=True):
             ss["emi_edit"] = None; ss["emi_gen"] = ss.get("emi_gen", 0) + 1; st.rerun()
-    if ln and not ed:
-        by = {l["l"]["id"]: l for l in ln}
-        i = st.selectbox("Loan badalna ya hatana ho to chunein", list(by), index=None, key=g + "pick", placeholder="Loan chunein", format_func=lambda i: f"{by[i]['truck']}  |  {by[i]['bank']}" if i in by else str(i))
-        if i in by:
-            if by[i]["pays"]:
-                pe = pick_table(pd.DataFrame([{"Date": fmt_d(e["date"]), "EMI bhari": inr(num(e["amount"])), "Mode": e.get("mode", "")} for e in by[i]["pays"]]), by[i]["pays"], "emi_pays")
-                st.caption(CLICK)
-                if pe:
-                    fin_manage(pe["id"], fins, "_p")
-            fin_manage(i, fins)
+    pays = [(l, e) for l in ln for e in l["pays"]]
+    if pays:
+        st.markdown("**Bhari hui EMI**")
+        pick_table(pd.DataFrame([{"Date": fmt_d(e["date"]), "Truck": l["truck"], "Bank": l["bank"], "EMI bhari": inr(num(e["amount"])), "Mode": e.get("mode", "")} for l, e in pays]), [A_exp(e) for _l, e in pays], "emi_pays")
 
 def hisab_page():
     ss = st.session_state
@@ -4010,10 +4129,8 @@ def hisab_page():
         _rep_dl("Monthly Profit Loss", period, [("", *_fmt_rows(B["month"]))], "mon")
     elif sec == SEC[2]:
         _sum_metrics(s)
-        tp = pick_table(trip_table(sl), sl["trips"], "hs_trips")
-        st.caption(CLICK)
-        if tp:
-            trip_manage(tp, fins)
+        pick_table(trip_table(sl), [A_trip(t) for t in sl["trips"]], "hs_trips")
+        st.caption(CLICK + " LR se bani trip delete karne par uski LR bhi hatti hai.")
         if s["loose"]:
             st.caption(f"Iske alawa ₹ {inr(s['loose'])} ka kharcha kisi ek trip ka nahi hai (salary, EMI waghera).")
         tb = [[t["date"].strftime("%d-%m-%Y"), t["name"], t["route"], ", ".join(str(r["lr_no"]) for r in t["lrs"])] + [inr(t[k]) for k in ("income", "got", "baki", "cost", "profit")] for t in sl["trips"]]
@@ -4034,9 +4151,7 @@ def hisab_page():
             h1, h2 = ["Date", "Bill / LR / Trip", "Lena tha", "Mila", "Baaki", "Kitne din se"], ["Date", "Kiska", "Mode", "Note", "Mila"]
             st.dataframe(pd.DataFrame(it, columns=h1), hide_index=True, use_container_width=True)
             if pay:
-                st.markdown("**Payment kab-kab aaya**"); pe = pick_table(pd.DataFrame(pay, columns=h2), pe_, "hs_pays"); st.caption(CLICK)
-                if pe:
-                    fin_manage(pe["id"], fins)
+                st.markdown("**Payment kab-kab aaya**"); pick_table(pd.DataFrame(pay, columns=h2), [A_exp(e) for e in pe_], "hs_pays"); st.caption(CLICK)
             _rep_dl(f"Party Hisab {x['name']}", period, [("Bill / LR", h1, [12, 40, 15, 15, 15, 13], it, ["TOTAL", "", inr(x["due"]), inr(x["got"]), inr(x["baki"]), ""])] + ([("Payment", h2, [12, 30, 12, 30, 16], pay, None)] if pay else []), "pone")
         else:
             _rep_dl("Party Payment Report", period, [("", *_fmt_rows(B["party"]))], "party")
@@ -4050,9 +4165,7 @@ def hisab_page():
         if k in who:
             x = who[k]; h = ["Date", "Detail", "Advance", "Kharcha", "Salary", "Wapas", "Baaki"]
             it = [[i["date"].strftime("%d-%m-%Y") if i["date"] else "", i["what"]] + [inr(i[f]) if i[f] else "" for f in ("given", "spent", "salary", "back")] + [inr(i["bal"])] for i in x["items"]]
-            de = pick_table(pd.DataFrame(it, columns=h), x["items"], "hs_led"); st.caption(CLICK)
-            if de:
-                fin_manage(de["id"], fins)
+            pick_table(pd.DataFrame(it, columns=h), [A_exp(i["src"]) for i in x["items"]], "hs_led"); st.caption(CLICK)
             _rep_dl(f"Driver Hisab {x['name']}", period, [("", h, [12, 42, 14, 14, 14, 14, 14], it, ["TOTAL", ""] + [inr(x[f]) for f in ("given", "spent", "salary", "back", "baki")])], "done")
         else:
             _rep_dl("Driver Advance Report", period, [("", *_fmt_rows(B["driver"]))], "drv")
@@ -4063,10 +4176,8 @@ def hisab_page():
     elif sec == SEC[6]:
         ct = cat_totals(sl)
         st.dataframe(pd.DataFrame([{"Kharcha": k, "Amount": inr(v)} for k, v in ct + ([("TOTAL", s["exp"])] if ct else [])]), hide_index=True, use_container_width=True)
-        xe = pick_table(exp_table(sl), [e for e, _t in fin_exps(sl)], "hs_exps")
+        pick_table(exp_table(sl), [A_exp(e) for e, _t in fin_exps(sl)], "hs_exps")
         st.caption(CLICK)
-        if xe:
-            fin_manage(xe["id"], fins)
         sal = {}
         for e, _t in fin_exps(sl):
             if e.get("cat") in SALARY:
@@ -4076,11 +4187,7 @@ def hisab_page():
             st.dataframe(pd.DataFrame([{"Naam": k[0], "Kaam": k[1], "Mahina": k[2], "Diya": inr(v)} for k, v in sorted(sal.items())]), hide_index=True, use_container_width=True)
     else:
         cash = cash_rows(rows, fins, a, z); i_, o_ = sum(x[4] for x in cash), sum(x[5] for x in cash)
-        ce = pick_table(pd.DataFrame([{"Date": x[0].strftime("%d-%m-%Y"), "Type": x[1], "Detail": x[2], "Mode": x[3], "Aaya": inr(x[4]) if x[4] else "", "Gaya": inr(x[5]) if x[5] else ""} for x in cash]), cash, "hs_cash"); st.caption(CLICK)
-        if ce and ce[6]:
-            fin_manage(ce[6], fins)
-        elif ce:
-            st.info("Ye rakam LR se aayi hai. Badalne ya delete karne ke liye 'Saved LR' mein wo LR kholein.")
+        pick_table(pd.DataFrame([{"Date": x[0].strftime("%d-%m-%Y"), "Type": x[1], "Detail": x[2], "Mode": x[3], "Aaya": inr(x[4]) if x[4] else "", "Gaya": inr(x[5]) if x[5] else ""} for x in cash]), [x[6] for x in cash], "hs_cash"); st.caption(CLICK)
         st.caption(f"Aaya ₹ {inr(i_)}  |  Gaya ₹ {inr(o_)}  |  Bacha ₹ {inr(i_ - o_)}. Yahan paisa usi din dikhta hai jis din aaya ya gaya. Driver ka advance dete waqt 'Gaya' mein aata hai, isliye us advance se hua kharcha yahan dobara nahi likha jaata.")
     st.divider()
     st.download_button("📥 Poora Hisab Excel (saari reports ek file mein)", hisab_xlsx(rows, fins, a, z, H, period), file_name=f"Hisab_{'aaj_tak' if alltime else f'{a:%d-%m-%Y}_to_{z:%d-%m-%Y}'}.xlsx",
@@ -4280,14 +4387,10 @@ def truck_page():
     st.markdown("**Trip aur profit**")
     _sum_metrics(sl["sum"])
     if sl["trips"]:
-        tp = pick_table(trip_table(sl).drop(columns=["Truck"]), sl["trips"], "tr_trips"); st.caption(CLICK)
-        if tp:
-            trip_manage(tp, fins, "_t")
+        pick_table(trip_table(sl).drop(columns=["Truck"]), [A_trip(t) for t in sl["trips"]], "tr_trips"); st.caption(CLICK + " LR se bani trip delete karne par uski LR bhi hatti hai.")
     if fin_exps(sl):
         st.markdown("**Kharcha kahan hua**")
-        xe = pick_table(exp_table(sl).drop(columns=["Truck"]), [e for e, _t in fin_exps(sl)], "tr_exps"); st.caption(CLICK)
-        if xe:
-            fin_manage(xe["id"], fins, "_e")
+        pick_table(exp_table(sl).drop(columns=["Truck"]), [A_exp(e) for e, _t in fin_exps(sl)], "tr_exps")
         if sl["loose"]:
             st.caption(f"Ismein ₹ {inr(sl['sum']['loose'])} truck ka aam kharcha hai, jo kisi ek trip ka nahi hai.")
     else:
@@ -4299,9 +4402,10 @@ def truck_page():
         m[0].metric("Kul LR", len(rows)); m[1].metric("Packages", f"{pk:g}"); m[2].metric("Weight", f"{kg:g} KG" if kg else "-")
         st.dataframe(pd.DataFrame([{"Material": k[0], "Packing": k[1], "Packages": v} for k, v in sorted(truck_summary(rows).items())]), hide_index=True, use_container_width=True)
         st.markdown("**LR-wise maal**")
-        st.dataframe(pd.DataFrame([{"LR No": r["lr_no"], "Date": fmt_d(r["date"]), "Consignor": r.get("consignor", ""), "Consignee": r.get("consignee", ""), "From": r.get("frm", ""), "To": r.get("to", ""),
+        pick_table(pd.DataFrame([{"LR No": r["lr_no"], "Date": fmt_d(r["date"]), "Consignor": r.get("consignor", ""), "Consignee": r.get("consignee", ""), "From": r.get("frm", ""), "To": r.get("to", ""),
                                     "Packages": str(it.get("packages") or ""), "Packing": it.get("packing", ""), "Material": it.get("descr", ""), "Weight": wtxt(r) if j == 0 else "",
-                                    "Freight": inr(lr_total(r)) if j == 0 else ""} for r in rows for j, it in enumerate(r.get("items") or [{}])]), hide_index=True, use_container_width=True)
+                                    "Freight": inr(lr_total(r)) if j == 0 else ""} for r in rows for j, it in enumerate(r.get("items") or [{}])]),
+                   [A_lr(r) if j == 0 else None for r in rows for j, _it in enumerate(r.get("items") or [{}])], "tr_lrs")
     money = st.checkbox("PDF / Excel mein paise (bhada, kharcha, profit) bhi dikhayein", value=True, key="tr_money", help="Driver ko dena ho to ise hata dein.")
     pdf = truck_pdf(rows, names[tk], period, money, sl)
     fn = f"Truck_{tk}_" + re.sub(r"[^0-9A-Za-z]+", "-", period.replace("Date: ", ""))
@@ -4628,6 +4732,8 @@ MENU = ["Naya LR", "Saved LR", "🧾 Bill", "🗂️ Saved Bills", "🏢 Parties
 if st.session_state.get("_open_bill_next"):
     open_bill_cb(st.session_state.pop("_open_bill_next"))
 page = st.radio("Menu", MENU, horizontal=True, key="page", label_visibility="collapsed")
+if page not in ("Naya LR", "🧾 Bill", "Company Details", "💾 Backup", "🔐 Password"):   # list wale page chaude, taaki Edit / Delete dikhe
+    st.markdown("<style>[data-testid='stMainBlockContainer'], .block-container {max-width: 1500px !important;}</style>", unsafe_allow_html=True)
 _del_msg()   # kisi bhi page par delete ka jawab
 
 if page == "💾 Backup":
@@ -4810,12 +4916,13 @@ if page == "Naya LR":
     st.button("➕ Naya LR (form saaf)", use_container_width=True, on_click=reset_form)
 
 
-def _lr_table(df):
+def _lr_table(df, acts):
     """Saved LR list: line par click karke LR chunein. Chuni hui rows lautata hai."""
-    st.caption("👇 List mein kisi bhi LR ki line par click karein, neeche uske Edit / Bill / Print / Delete button aa jayenge.")
+    st.caption("👇 List mein kisi bhi LR ki line par click karein, neeche uske Bill / Print button aa jayenge. " + CLICK)
     try:
-        ev = st.dataframe(df, use_container_width=True, hide_index=True, on_select="rerun",
-                          selection_mode="single-row", key=f"lr_table_{st.session_state.get('_tbl_gen', 0)}")
+        d, cc, sig = act_cols(df, acts, "lr_table")
+        ev = st.dataframe(d, use_container_width=True, hide_index=True, on_select="rerun", column_config=cc,
+                          selection_mode="single-row", key=sig)
         return list(ev.selection.rows) if ev is not None else []
     except TypeError:   # bahut purana Streamlit
         st.dataframe(df, use_container_width=True, hide_index=True)
@@ -4824,6 +4931,7 @@ def _lr_table(df):
 
 def _lr_pick_ui(shown, sel):
     """List click ya LR number se ek LR chunein; kuch na chuna ho to None."""
+    _click_wins(sel, "lr_jump", "_lr_last")
     j1, _j2 = st.columns([3, 1])
     jn = j1.text_input("Ya LR number likhein", key="lr_jump", placeholder="LR number").strip().upper()
     if jn:
@@ -4845,7 +4953,6 @@ def _lr_pick_ui(shown, sel):
 
 if page == "Saved LR":
     st.caption("Storage: " + storage_mode())
-    _del_msg()
     try:
         rows = lr_all()
     except Exception as e:
@@ -4867,7 +4974,7 @@ if page == "Saved LR":
                             "From": r["frm"], "To": r["to"], "Truck": r["truck"], "Weight": wtxt(r), "Freight": r["freight"],
                             "Advance": r["advance"], "Invoice": r["invoice"],
                             "Bill No": (r.get("bill") or r.get("billed_in") or {}).get("inv_no", "")} for r in shown])
-        _sel_rows = _lr_table(df)
+        _sel_rows = _lr_table(df, [A_lr(r) for r in shown])
         if shown:
             idx = _lr_pick_ui(shown, _sel_rows)
             if idx is not None:
@@ -4876,7 +4983,7 @@ if page == "Saved LR":
                           on_click=edit_lr_cb, args=(shown[idx],))
                 e2.button("🧾 Bill dekhein" if (shown[idx].get("bill") or shown[idx].get("billed_in")) else "🧾 Is LR ka Bill banayein", use_container_width=True,
                           on_click=open_bill_cb, args=(shown[idx]["lr_no"],))
-                delete_ui("lr", shown[idx]["lr_no"], f"LR {shown[idx]['lr_no']}", "LR ki saari details hat jaayengi, wapas nahi aayengi. Zaroorat ho to pehle Backup le lein.")
+                delete_ui("lr", shown[idx]["lr_no"], f"LR {shown[idx]['lr_no']}", LR_NOTE)
                 copy_choice("ncopy_saved")
                 p1, p2 = st.columns(2)
                 with p1:

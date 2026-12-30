@@ -2,7 +2,7 @@ BIKASH AGARWAL - VOICE LR SOFTWARE
 SSG Softech Solution
 
 LAPTOP PAR CHALANE KE STEPS (Windows)
-1. Python 3.10+ install karein (python.org) - "Add Python to PATH" zaroor tick karein.
+1. Python 3.11+ install karein (python.org) - "Add Python to PATH" zaroor tick karein.
 2. ZIP extract karein, run.bat par double-click karein. Pehli baar internet chahiye (2-5 minute).
 3. Notepad khulega: GEMINI_API_KEY daalein, save karein. Browser mein http://localhost:8501 khulega.
 4. "Shortcut to Desktop.bat" se desktop par icon ban jaata hai. Uske baad folder ko kahin aur na hatayein.
@@ -33,7 +33,7 @@ KHARCHA / PAYMENT AUR PROFIT
 - "Meri Gaadiyan": apni saari gaadiyan aur driver ek baar jodein, sab Dashboard par dikhengi.
 - 'Paid' LR ki rakam apne aap mili hui gini jaati hai.
 - LR sirf LR number + truck number se bhi save hoti hai.
-- Delete: har list mein line par click karein, neeche "Badlein" aur "Delete karein" button aate hain (LR, Bill, Trip Register, Kharcha, Payment, Driver Advance, EMI, Loan, Party, LR Register). LR bill ya hisab mein ho to pehle wo hatana padta hai.
+- Har list mein line ke aakhir mein "Edit" aur "Delete" button hai. Delete ek click mein hota hai. Galti ho to usi page par "Wapas laayein" dabayein (page badalne se pehle).
 - Backup page ki Excel mein LR, Bill aur poora hisab aata hai. Wapas laane ke liye .json file rakhein.
 - Profit = Bhada (GST ke bina) - Kharcha. Trip ka kharcha trip ki date mein gina jaata hai.
 
