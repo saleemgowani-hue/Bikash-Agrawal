@@ -33,7 +33,7 @@ KHARCHA / PAYMENT AUR PROFIT
 - "Meri Gaadiyan": apni saari gaadiyan aur driver ek baar jodein, sab Dashboard par dikhengi.
 - 'Paid' LR ki rakam apne aap mili hui gini jaati hai.
 - LR sirf LR number + truck number se bhi save hoti hai.
-- LR / Bill delete: Saved LR ya Saved Bills mein line par click karein. LR bill ya hisab mein ho to pehle wo hatana padta hai.
+- Delete: har list mein line par click karein, neeche "Badlein" aur "Delete karein" button aate hain (LR, Bill, Trip Register, Kharcha, Payment, Driver Advance, EMI, Loan, Party, LR Register). LR bill ya hisab mein ho to pehle wo hatana padta hai.
 - Backup page ki Excel mein LR, Bill aur poora hisab aata hai. Wapas laane ke liye .json file rakhein.
 - Profit = Bhada (GST ke bina) - Kharcha. Trip ka kharcha trip ki date mein gina jaata hai.
 
